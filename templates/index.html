@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Buscador de Actas | Facultad de Ingeniería</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<nav class="navbar navbar-dark bg-dark">
+  <div class="container"><span class="navbar-brand mb-0 h1">Buscador de Actas PDF</span>
+    <span class="navbar-text">Facultad Interdisciplinaria de Ingeniería</span></div>
+</nav>
+<main class="container py-4">
+  <section class="p-4 p-md-5 mb-4 bg-white rounded-4 shadow-sm">
+    <h1 class="h3 mb-2">Busca información dentro de las actas</h1>
+    <p class="text-secondary">Escribe una palabra o frase. El sistema buscará en los documentos que ya fueron descargados e indexados.</p>
+    <form method="get" action="{{ url_for('index') }}" class="row g-2">
+      <div class="col-12 col-md-9"><input class="form-control form-control-lg" name="q" value="{{ query }}" placeholder="Ej. presupuesto, acuerdos, sesión..." aria-label="Consulta"></div>
+      <div class="col-12 col-md-3 d-grid"><button class="btn btn-primary btn-lg">Buscar</button></div>
+    </form>
+  </section>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+          {{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  {% if searched %}
+    <section class="mb-4">
+      <h2 class="h5">Resultados para: “{{ query }}”</h2>
+      {% if results %}
+        <p class="text-secondary small">{{ results|length }} resultado(s), ordenados por similitud.</p>
+        {% for item in results %}
+          <article class="card result-card mb-3">
+            <div class="card-body">
+              <div class="d-flex justify-content-between flex-wrap gap-2">
+                <h3 class="h6 mb-1">{{ item.title }}</h3>
+                <span class="badge text-bg-primary">Similitud: {{ item.score }}%</span>
+              </div>
+              <p class="small text-secondary mb-2">Página {{ item.page }} · {{ item.filename }}</p>
+              <p class="mb-2">{{ item.text }}</p>
+              <a href="{{ item.pdf_url }}" target="_blank" rel="noopener">Abrir PDF original ↗</a>
+            </div>
+          </article>
+        {% endfor %}
+      {% else %}
+        <div class="alert alert-warning">No se encontraron coincidencias. Prueba con otra palabra o revisa que los documentos estén indexados.</div>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  <section class="row g-3 mb-4">
+    <div class="col-6 col-lg-3"><div class="stat-card"><div class="stat-number">{{ stats.documents }}</div><div>PDF descargados</div></div></div>
+    <div class="col-6 col-lg-3"><div class="stat-card"><div class="stat-number">{{ stats.indexed }}</div><div>PDF indexados</div></div></div>
+    <div class="col-6 col-lg-3"><div class="stat-card"><div class="stat-number">{{ stats.chunks }}</div><div>Fragmentos</div></div></div>
+    <div class="col-6 col-lg-3"><div class="stat-card"><div class="stat-number">{{ stats.errors }}</div><div>Errores de extracción</div></div></div>
+  </section>
+
+  <section class="row g-4">
+    <div class="col-lg-6">
+      <div class="card h-100">
+        <div class="card-body">
+          <h2 class="h5">1. Agregar una página web</h2>
+          <p class="small text-secondary">Registra una URL que contenga actas o enlaces a páginas de actas. No necesitas modificar el código.</p>
+          <form method="post" action="{{ url_for('add_url') }}">
+            <div class="input-group"><input class="form-control" type="url" name="url" placeholder="https://ejemplo.com/actas/" required><button class="btn btn-outline-primary">Agregar</button></div>
+          </form>
+          <hr>
+          <h3 class="h6">URLs registradas</h3>
+          <ul class="small mb-0">
+            {% for source in sources %}<li class="text-break">{{ source.url }}</li>{% else %}<li>No hay URLs.</li>{% endfor %}
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <div class="card h-100">
+        <div class="card-body">
+          <h2 class="h5">2. Actualizar documentos</h2>
+          <p class="small text-secondary">Primero recopila y descarga los PDF. Después extrae su texto y lo agrega al índice.</p>
+          <form method="post" action="{{ url_for('run_crawler') }}" class="d-grid mb-2"><button class="btn btn-dark">Ejecutar recopilación y descarga</button></form>
+          <form method="post" action="{{ url_for('run_indexer') }}" class="d-grid"><button class="btn btn-outline-dark">Indexar PDF pendientes</button></form>
+          <p class="small text-secondary mt-3 mb-0">Las búsquedas no ejecutan scraping: consultan la base de datos local.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="mt-4">
+    <h2 class="h5">Documentos registrados</h2>
+    <div class="table-responsive bg-white rounded-3 shadow-sm">
+      <table class="table table-sm table-hover align-middle mb-0">
+        <thead class="table-light"><tr><th>Nombre del acta</th><th>Estado</th><th>Archivo</th></tr></thead>
+        <tbody>
+        {% for doc in documents %}
+          <tr><td>{{ doc.link_text }}</td><td>{% if doc.indexed %}<span class="badge text-bg-success">Indexado</span>{% elif doc.extraction_error %}<span class="badge text-bg-danger">Sin texto / error</span><div class="small text-danger mt-1">{{ doc.extraction_error }}</div>{% else %}<span class="badge text-bg-secondary">Pendiente</span>{% endif %}</td><td class="small">{{ doc.filename }}</td></tr>
+        {% else %}
+          <tr><td colspan="3" class="text-center text-secondary py-3">Todavía no hay documentos descargados.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <footer class="text-center text-secondary small py-4">Proyecto académico · Buscador de actas PDF</footer>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
